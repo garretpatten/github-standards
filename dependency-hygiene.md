@@ -26,10 +26,22 @@
 
 5. **Dependency cooldown** (Garret's rule, Dec 5, 2026). A minimum release
    age must pass before a new package version can be installed, currently
-   **7 days**. Configure it natively where the ecosystem supports it —
-   `min-release-age=7` in `.npmrc`, Dependabot `cooldown`, uv
-   `exclude-newer`, or similar — and when a repository does not configure
-   it, apply the 7-day default before adopting new versions. Fixing a
+   **7 days**. A repository that resolves dependencies from a registry must
+   enforce it at the project level, not only through a user-level setting:
+   - npm: commit a project-root `.npmrc` with `min-release-age=7` (unit:
+     days). Every directory with a `package.json` (root or nested, e.g.
+     `.github/actions/`) needs a covering `.npmrc`.
+   - Cargo (1.100+): commit `.cargo/config.toml` with
+     `[registry] global-min-publish-age = "7 days"`.
+   - uv: commit `uv.toml`, or `exclude-newer` under `[tool.uv]` in
+     `pyproject.toml`.
+   - bare pip has no project-level configuration (`pip.conf` levels are
+     global, user, and `$VIRTUAL_ENV/pip.conf` only); pinned, committed
+     lockfiles are the project-level control there, and release-age
+     filtering relies on the user-level `uploaded-prior-to` setting.
+
+   Update bots, when enabled, must match the window: Dependabot `cooldown`
+   (`default-days: 7`); Renovate `minimumReleaseAge: "7 days"`. Fixing a
    vulnerability must not bypass the cooldown: use the newest patched
    version already past the cooldown, or schedule the bump for the date
    the recommended version becomes eligible. Automation that tracks
@@ -47,8 +59,24 @@ branch; a repository using a language above must show the corresponding
 lockfile in `gh api repos/OWNER/REPO/git/trees/HEAD?recursive=1`.
 
 ```bash
-grep -nE 'min-release-age|exclude-newer' .npmrc pyproject.toml
+grep -nE 'min-release-age' .npmrc
+grep -nE 'global-min-publish-age' .cargo/config.toml
+grep -nE 'exclude-newer' uv.toml pyproject.toml
 ```
 
-Expect a release-age setting of 7 days or more in repositories using npm
-or uv; other ecosystems rely on the default or on Dependabot `cooldown`.
+Expect each check only where the ecosystem is in use, and each setting at
+7 days or more:
+
+- npm: wherever a `package.json` exists (root or nested, e.g.
+  `.github/actions/`), that directory needs a covering `.npmrc` with
+  `min-release-age=7`.
+- Cargo: wherever a `Cargo.toml` exists, the repository needs a committed
+  `.cargo/config.toml` with `global-min-publish-age`.
+- uv: wherever `pyproject.toml` or `uv.lock` exists, the repository needs
+  `exclude-newer` in `uv.toml` or `pyproject.toml`.
+- pip has no project-level configuration; there is nothing to grep for.
+  Its release-age control stays at the user level, with pinned committed
+  lockfiles as the anchor.
+
+Repositories that use none of these ecosystems have no cooldown files to
+show.
